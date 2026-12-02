@@ -91,6 +91,11 @@ window.CCMP_SETTINGS = {
 #ccmp-lobby button:disabled{opacity:.5;cursor:default;}
 #ccmp-lobby .settings{margin-top:12px;font-size:13px;color:#cdb08d;}
 #ccmp-lobby .settings span{display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:10px;border:1px solid #4f7a2a;color:#8ef05a;background:rgba(40,80,20,.25);}
+#ccmp-lobby .seg{display:flex;border:1px solid #6b4223;border-radius:6px;overflow:hidden;}
+#ccmp-lobby .seg a{flex:1;text-align:center;padding:8px 6px;cursor:pointer;color:#cdb08d;background:#140c06;user-select:none;}
+#ccmp-lobby .seg a+a{border-left:1px solid #6b4223;}
+#ccmp-lobby .seg a.on{background:linear-gradient(#5a3415,#3a2210);color:#ffd9a0;font-weight:bold;}
+#ccmp-lobby .recent a i{font-style:normal;font-size:11px;color:#b8946a;margin-left:4px;}
 #ccmp-lobby .settings span.off{border-color:#7a2a2a;color:#ff6b6b;background:rgba(80,20,20,.25);}
 #ccmp-lobby .recent{margin-top:24px;}
 #ccmp-lobby .recent h3{font-size:14px;text-transform:uppercase;letter-spacing:1px;color:#b8946a;margin:0 0 8px;}
@@ -186,9 +191,11 @@ window.CCMP_SETTINGS = {
 				<h2>Make a room</h2>
 				<label for="ccmp-roomname">Room name (optional)</label>
 				<input id="ccmp-roomname" maxlength="40" placeholder="Our bakery">
-				<div class="settings">Starts the newest <b>Just Natural Expansion</b> with:<br>
-					<span class="off">Shadow Achievements OFF</span><span>Cookie Upgrades</span><span>Building Upgrades</span><span>Kitten Upgrades</span><span>Heavenly Upgrades</span><span>Minigames</span><span>Extra Seasons</span><span>Mysteries of the Cookie</span>
-				</div>
+				<label>Game</label>
+				<div class="seg" id="ccmp-mods"><a data-v="jne">Just Natural Expansion</a><a data-v="vanilla">Vanilla</a></div>
+				<label>Players</label>
+				<div class="seg" id="ccmp-players-opt"><a data-v="multi">Multiplayer</a><a data-v="solo">Single player</a></div>
+				<div class="settings" id="ccmp-setdesc"></div>
 				<button id="ccmp-create">Create room</button>
 			</div>
 			<div class="card">
@@ -216,7 +223,7 @@ window.CCMP_SETTINGS = {
    ==================================================================== */
 var later = window.setTimeout.bind(window); // our own timers, never recorded as a player's action
 // version of this page: goes up by one with every update
-var CCMP_VERSION = 25;
+var CCMP_VERSION = 26;
 var SET = window.CCMP_SETTINGS;
 var $ = function(id){return document.getElementById(id);};
 var sleep = function(ms){return new Promise(function(r){later(r,ms);});};
@@ -355,12 +362,31 @@ $('ccmp-status').innerHTML += '<br>Game files: '+(window.CCMP_FILES
 	? '<b class="ok">from this site</b> (Cookie Clicker '+esc(window.CCMP_FILES.version||'?')+', JNE '+esc(window.CCMP_FILES.jne||'?')+', updated '+esc(String(window.CCMP_FILES.built||'').slice(0,10))+')'
 	: '<b class="warn">from dashnet.org and jsDelivr</b> &ndash; the build workflow hasn\'t made a copy on this site yet, so this won\'t work where those sites are blocked.');
 
+/* options for a new room: which game, and whether others can join */
+var newOpt={mods:lsGet('ccmp-opt-mods')==='vanilla'?'vanilla':'jne',solo:lsGet('ccmp-opt-solo')==='1'};
+function drawOpts(){
+	[['ccmp-mods',newOpt.mods],['ccmp-players-opt',newOpt.solo?'solo':'multi']].forEach(function(x){
+		Array.prototype.forEach.call($(x[0]).querySelectorAll('a'),function(a){a.classList.toggle('on',a.getAttribute('data-v')===x[1]);});
+	});
+	var h=newOpt.mods==='vanilla'
+		? 'Starts plain <b>Cookie Clicker</b>, without mods.'
+		: 'Starts the newest <b>Just Natural Expansion</b> with:<br><span class="off">Shadow Achievements OFF</span><span>Cookie Upgrades</span><span>Building Upgrades</span><span>Kitten Upgrades</span><span>Heavenly Upgrades</span><span>Minigames</span><span>Extra Seasons</span><span>Mysteries of the Cookie</span>';
+	h+='<div style="margin-top:8px">'+(newOpt.solo?'<b>Single player:</b> only you play it. It\'s saved on the server, so you can carry on later or on another device with its code.':'<b>Multiplayer:</b> share the code and play one bakery together.')+'</div>';
+	h+='<small>These can\'t be changed once the room exists.</small>';
+	$('ccmp-setdesc').innerHTML=h;
+	$('ccmp-create').textContent=newOpt.solo?'Start single player':'Create room';
+}
+Array.prototype.forEach.call($('ccmp-mods').querySelectorAll('a'),function(a){a.onclick=function(){newOpt.mods=a.getAttribute('data-v');lsSet('ccmp-opt-mods',newOpt.mods);drawOpts();};});
+Array.prototype.forEach.call($('ccmp-players-opt').querySelectorAll('a'),function(a){a.onclick=function(){newOpt.solo=a.getAttribute('data-v')==='solo';lsSet('ccmp-opt-solo',newOpt.solo?'1':'0');drawOpts();};});
+drawOpts();
+function roomTags(m){var t=[];if(m&&m.solo)t.push('single player');if(m&&m.mods==='vanilla')t.push('vanilla');return t.join(', ');}
+
 function recentRooms(){try{return JSON.parse(lsGet('ccmp-recent')||'[]');}catch(e){return [];}}
-function addRecent(code,name){var r=recentRooms().filter(function(x){return x.code!==code;});r.unshift({code:code,name:name||'',t:Date.now()});lsSet('ccmp-recent',JSON.stringify(r.slice(0,8)));}
+function addRecent(code,name,tags){var r=recentRooms().filter(function(x){return x.code!==code;});r.unshift({code:code,name:name||'',t:Date.now(),tags:tags||''});lsSet('ccmp-recent',JSON.stringify(r.slice(0,8)));}
 (function renderRecent(){
 	var r=recentRooms();if(!r.length)return;
 	var h='<h3>Your recent rooms</h3>';
-	r.forEach(function(x){h+='<a data-code="'+esc(x.code)+'"><b>'+esc(x.code)+'</b> '+esc(x.name)+'</a>';});
+	r.forEach(function(x){h+='<a data-code="'+esc(x.code)+'"><b>'+esc(x.code)+'</b> '+esc(x.name)+(x.tags?'<i>('+esc(x.tags)+')</i>':'')+'</a>';});
 	$('ccmp-recent').innerHTML=h;
 	Array.prototype.forEach.call($('ccmp-recent').querySelectorAll('a'),function(a){a.onclick=function(){codeInput.value=a.getAttribute('data-code');join();};});
 })();
@@ -380,9 +406,10 @@ async function create(){
 		var code;
 		for (var i=0;i<10;i++){code=randCode(5);if(!(await DB.get('rooms/'+code+'/meta')))break;}
 		var roomName=$('ccmp-roomname').value.trim()||(name+"'s bakery");
-		await DB.set('rooms/'+code+'/meta',{name:roomName,created:DB.now(),by:name,t:DB.now()});
+		var meta={name:roomName,created:DB.now(),by:name,t:DB.now(),mods:newOpt.mods,solo:newOpt.solo};
+		await DB.set('rooms/'+code+'/meta',meta);
 		var prof=await newProfile(code,name);
-		enterRoom(code,roomName,name,true,prof);
+		enterRoom(code,roomName,name,true,prof,meta);
 	}catch(e){console.error(e);msg('Could not create the room: '+e.message);lockLobby(false);}
 }
 async function join(){
@@ -399,10 +426,23 @@ async function join(){
 		var profs=(await DB.get('rooms/'+code+'/profiles'))||{};
 		// reloading the page while in the room: carry on as the same player
 		var again=sessionStorage.getItem('ccmp-prof-'+code);
-		if (again && profs[again]){enterRoom(code,meta.name,profs[again].name,false,again);return;}
+		if (meta.solo){
+			// a single player room: one player, and only one screen at a time
+			var pl=(await DB.get('rooms/'+code+'/players'))||{}, now=DB.now();
+			for (var k in pl) if (k!==PID && pl[k] && now-pl[k].t<30000){
+				msg('Room '+code+' is a single player room and it\'s being played right now'+(pl[k].name?' (by '+pl[k].name+')':'')+'. If that was you in another tab, close it and try again in half a minute.');
+				lockLobby(false);return;
+			}
+			var ids=Object.keys(profs), id=again&&profs[again]?again:ids[0];
+			if (id){enterRoom(code,meta.name,profs[id].name,false,id,meta);return;}
+			var sn=needName(); if (!sn){lockLobby(false);return;}
+			enterRoom(code,meta.name,sn,false,await newProfile(code,sn),meta);
+			return;
+		}
+		if (again && profs[again]){enterRoom(code,meta.name,profs[again].name,false,again,meta);return;}
 		if (!Object.keys(profs).length){
 			var name=needName(); if (!name){lockLobby(false);return;}
-			enterRoom(code,meta.name,name,false,await newProfile(code,name));
+			enterRoom(code,meta.name,name,false,await newProfile(code,name),meta);
 			return;
 		}
 		msg(''); showChooser(code,meta,profs);
@@ -433,14 +473,14 @@ async function showChooser(code,meta,profs){
 	Array.prototype.forEach.call(box.querySelectorAll('.pbtn'),function(b){b.onclick=function(){
 		var id=b.getAttribute('data-id');
 		box.querySelectorAll('button').forEach(function(x){x.disabled=true;});
-		enterRoom(code,meta.name,profs[id].name,false,id);
+		enterRoom(code,meta.name,profs[id].name,false,id,meta);
 	};});
 	var nn=$('ccmp-newname');
 	var addNew=async function(){
 		var n=nn.value.trim(); if (!n){msg('Pick a name first.');nn.focus();return;}
 		lsSet('ccmp-name',n); nameInput.value=n;
 		box.querySelectorAll('button').forEach(function(x){x.disabled=true;});
-		enterRoom(code,meta.name,n,false,await newProfile(code,n));
+		enterRoom(code,meta.name,n,false,await newProfile(code,n),meta);
 	};
 	$('ccmp-newp').onclick=addNew;
 	nn.addEventListener('keydown',function(e){if(e.key==='Enter')addNew();});
@@ -548,15 +588,16 @@ var GAME_HTML=
 var R=null; // room runtime
 function P(sub){return 'rooms/'+R.code+(sub?'/'+sub:'');}
 
-async function enterRoom(code,roomName,playerName,fresh,prof){
-	R={code:code,name:roomName,player:playerName,fresh:fresh,prof:prof||null,st:{},playMs:0,lastTick:Date.now(),wRemote:0,
+async function enterRoom(code,roomName,playerName,fresh,prof,meta){
+	meta=meta||{};
+	R={code:code,name:roomName,solo:!!meta.solo,vanilla:meta.mods==='vanilla',player:playerName,fresh:fresh,prof:prof||null,st:{},playMs:0,lastTick:Date.now(),wRemote:0,
 		isHost:false,ready:false,loading:false,remote:0,depth:0,pd:0,capD:0,capT:0,effort:effortLevel(),clickC:0,clickE:0,clickH:0,bc:null,heraldTry:0,
 		seq:0,applied:{},log:[],loadedRev:0,simple:0,dirty:false,lastPublish:0,lastAutosave:0,
 		clk:0,hand:0,mismatch:0,waitFresh:false,waitFreshAt:0,waitFreshFrom:0,pendingLoad:false,
 		players:{},joinT:DB.now(),hostPid:null,unsub:[],
 		mirrors:{},fxPos:{},lastUserClick:0,mirroring:0,popBy:null,popName:null,
 		win:null,lastInput:0,mouseDown:false,lastLoadAt:Date.now(),wMis:0,wPopped:{},wSpawned:{},mgQueue:[],mgQueueT:0,permLast:undefined,forcedSince:0};
-	addRecent(code,roomName);
+	addRecent(code,roomName,roomTags(meta));
 	sessionStorage.setItem('ccmp-auto',code);
 	if (prof){
 		lsSet('ccmp-prof-'+code,prof); sessionStorage.setItem('ccmp-prof-'+code,prof);
@@ -602,8 +643,10 @@ async function enterRoom(code,roomName,playerName,fresh,prof){
 	try{
 		loading('Loading Cookie Clicker…','from dashnet.org');
 		await bootGame();
-		loading('Loading Just Natural Expansion…','from jsDelivr');
-		await bootJNE(fresh);
+		if (!R.vanilla){
+			loading('Loading Just Natural Expansion…','from jsDelivr');
+			await bootJNE(fresh);
+		}
 	}catch(e){
 		console.error(e);
 		loading('Something went wrong while loading',e.message+' — try reloading the page.');
@@ -622,7 +665,9 @@ async function enterRoom(code,roomName,playerName,fresh,prof){
 
 	if (fresh){
 		await publishSave(true,'created');
-		sys('Room created. Share the code <b>'+code+'</b> or the link with your friends!');
+		sys(R.solo?'Single player room <b>'+code+'</b> started. Use the code to carry on later or on another device.':'Room created. Share the code <b>'+code+'</b> or the link with your friends!');
+	}else if (R.solo){
+		sys('Welcome back to <b>'+esc(roomName)+'</b>.');
 	}else{
 		sys('Joined <b>'+esc(roomName)+'</b>.');
 		requestFresh();
@@ -859,7 +904,7 @@ function send(a){
 	R.applied[PID]=R.seq;
 	R.log.push(a);
 	R.simple++;
-	DB.push(P('actions'),a);
+	if (!R.solo) DB.push(P('actions'),a); // single player: nobody to send it to (the bakery is saved regularly)
 	feedAction(a,true);
 }
 function stat(k,n){if(R&&R.prof&&n)R.st[k]=(R.st[k]||0)+n;}
@@ -1049,7 +1094,7 @@ function installHooks(){
 	});
 	document.addEventListener('mousedown',function(){R.mouseDown=true;},true);
 	window.addEventListener('mouseup',function(){R.mouseDown=false;},true);
-	window.addEventListener('pagehide',function(){flushStats();if(R.isHost)publishSave(false,'leave');});
+	window.addEventListener('pagehide',function(){flushStats();if(R.isHost||R.solo)publishSave(false,'leave');});
 }
 
 /* Locked achievements keep their "?" icon, "???" name and "Locked" tag, but the tooltip
@@ -1857,7 +1902,7 @@ function startSync(){
 	R.unsub.push(DB.on(P('live'),onLive));
 	R.unsub.push(DB.on(P('market'),onMarket));
 	R.unsub.push(DB.on(P('sim'),onSims));
-	startCursors();
+	if (!R.solo) startCursors();
 	R.unsub.push(DB.on(P('players'),function(p){
 		var old=R.players||{};
 		R.players=p||{};R.playersLoaded=true;renderPlayers();
@@ -1914,19 +1959,19 @@ var lastLive=0,lastClean=0;
 function hostTick(){
 	var now=Date.now();
 	if (now-R.heraldTry>600000){R.heraldTry=now;fetchHeralds();}
-	if (!ascending()) shareSims(now);
+	if (!ascending() && !R.solo) shareSims(now);
 	if (ascending()) return;
 	// a buff started or ended: tell everyone now instead of at the next 2-second update
 	var bsig=Object.keys(Game.buffs).sort().join('|');
 	if (bsig!==R.buffSig && now-lastLive>250) lastLive=0; // (too soon after the last one: the next tick sends it)
-	if (now-lastLive>hostLiveMs()){
+	if (!R.solo && now-lastLive>hostLiveMs()){
 		lastLive=now; R.buffSig=bsig;
 		DB.set(P('live'),{by:PID,t:DB.now(),vec:R.applied,c:Game.cookies,e:Game.cookiesEarned,
 			b:Game.ObjectsById.map(function(o){return o.amount;}).join(','),
 			u:Game.UpgradesOwned,a:Game.AchievementsOwned,r:Game.resets,s:Game.season,l:Math.floor(Game.lumps),
 			w:worldFp(),wr:wrinklerState(),h:Game.heralds,st:shimmerTimers(),mv:movingShimmers(),bf:buffState()});
 	}
-	if (now-R.lastPublish>30000){publishSave(false,'autosave');DB.update(P('meta'),{t:DB.now()});}
+	if (now-R.lastPublish>(R.solo?15000:30000)){publishSave(false,'autosave');DB.update(P('meta'),{t:DB.now()});}
 	if (now-lastClean>60000){
 		lastClean=now;
 		DB.olderThan(P('actions'),DB.now()-180000).then(function(k){k.forEach(function(x){DB.remove(P('actions/'+x));});});
@@ -2019,7 +2064,7 @@ async function hostElection(){
 		}else{
 			var stale=document.hidden?90000:25000; // a hidden tab's own clock is slow too, so it waits longer
 			var free=function(cur){
-				if (!cur || cur.pid===PID) return true;
+				if (!cur || cur.pid===PID || R.solo) return true; // single player: whoever plays it keeps it saved
 				if (now-cur.t>stale) return true; // the ★ player stopped answering
 				if (R.playersLoaded && !pl[cur.pid] && now-cur.t>8000) return true; // the ★ player left
 				return hidLong(pl[cur.pid]) && !document.hidden;
@@ -2159,7 +2204,7 @@ function installMarketSync(){
 		if (M.ccmpResetting || !R.ready) return oTick.apply(this,arguments);
 		if (!R.isHost && R.market && Date.now()-R.marketAt<150000) return; // the ★ player's market moves for everyone
 		var r=oTick.apply(this,arguments);
-		if (R.isHost) publishMarket();
+		if (R.isHost && !R.solo) publishMarket();
 		return r;
 	};
 	if (!R.isHost && R.market) applyMarket(R.market);
@@ -2540,20 +2585,23 @@ function buildPanel(){
 	d.id='ccmp-panel';
 	if (lsGet('ccmp-panel-min')==='1') d.className='min';
 	d.innerHTML=
-		'<div class="hd" id="ccmp-hd"><span>Room</span><b>'+esc(R.code)+'</b><span class="ver">v'+CCMP_VERSION+'</span><span class="sp"></span><span id="ccmp-count"></span><span class="tog">&#9662;</span></div>'+
+		'<div class="hd" id="ccmp-hd"><span>'+(R.solo?'Solo':'Room')+'</span><b>'+esc(R.code)+'</b><span class="ver">v'+CCMP_VERSION+(R.vanilla?' &middot; vanilla':'')+'</span><span class="sp"></span><span id="ccmp-count"></span><span class="tog">&#9662;</span></div>'+
 		'<div class="bd">'+
 			'<div class="pl" id="ccmp-players"></div>'+
 			'<div class="feed" id="ccmp-feed"></div>'+
-			'<input id="ccmp-chat" maxlength="200" placeholder="Chat… (Enter to send)">'+
-			'<div class="btns"><a id="ccmp-statsbtn">Player stats</a></div>'+
-			'<div class="btns"><a id="ccmp-copy">Copy link</a><a id="ccmp-resync" title="Full resync (Alt+P)">Resync (Alt+P)</a><a id="ccmp-leave">Leave room</a></div>'+
+			(R.solo?'':'<input id="ccmp-chat" maxlength="200" placeholder="Chat… (Enter to send)">')+
+			'<div class="btns"><a id="ccmp-statsbtn">'+(R.solo?'Your stats':'Player stats')+'</a></div>'+
+			(R.solo?'<div class="btns"><a id="ccmp-leave">Leave (saves first)</a></div>'+
+			'<div class="opt" style="cursor:default">Single player room: saved every 15 seconds and when you leave.</div>'
+			:'<div class="btns"><a id="ccmp-copy">Copy link</a><a id="ccmp-resync" title="Full resync (Alt+P)">Resync (Alt+P)</a><a id="ccmp-leave">Leave room</a></div>'+
 			'<label class="opt"><input type="checkbox" id="ccmp-curopt"'+(cursorsOn()?' checked':'')+'> Show other players\' cursors</label>'+
 			'<div class="opt" style="cursor:default">Press <b>G</b> to mark a spot or upgrade for everyone (10 s)</div>'+
 			'<label class="opt" title="How often your game checks that it matches the room, and reloads it if not. Higher keeps you closer in step but can stutter; Extreme reloads the whole bakery every 1-2 seconds.">Sync effort <select id="ccmp-effort">'+
-				EFFORT.map(function(e,i){return '<option value="'+i+'"'+(i===R.effort?' selected':'')+'>'+e.name+'</option>';}).join('')+'</select></label>'+
+				EFFORT.map(function(e,i){return '<option value="'+i+'"'+(i===R.effort?' selected':'')+'>'+e.name+'</option>';}).join('')+'</select></label>')+
 		'</div>';
 	document.body.appendChild(d);
 	$('ccmp-hd').onclick=function(){d.classList.toggle('min');lsSet('ccmp-panel-min',d.classList.contains('min')?'1':'0');};
+	if (!R.solo){ // multiplayer-only controls
 	$('ccmp-curopt').onchange=function(){setCursors(this.checked);};
 	$('ccmp-effort').onchange=function(){
 		R.effort=+this.value; lsSet('ccmp-effort',String(R.effort));
@@ -2570,8 +2618,9 @@ function buildPanel(){
 	});
 	$('ccmp-chat').addEventListener('keyup',function(e){e.stopPropagation();});
 	$('ccmp-resync').onclick=function(){resync();};
+	}
 	$('ccmp-statsbtn').onclick=function(){toggleStats();};
-	$('ccmp-copy').onclick=function(){
+	if ($('ccmp-copy')) $('ccmp-copy').onclick=function(){
 		var url=location.href.split('#')[0]+'#'+R.code;
 		(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){sys('Invite link copied.');},function(){prompt('Invite link:',url);});
 	};
@@ -2579,7 +2628,7 @@ function buildPanel(){
 		R.leaving=true;
 		flushStats();
 		sessionStorage.removeItem('ccmp-prof-'+R.code);
-		if (R.isHost) await publishSave(false,'leave').catch(function(){});
+		if (R.isHost || R.solo) await publishSave(false,'leave').catch(function(){});
 		await DB.remove(P('players/'+PID)).catch(function(){});
 		await DB.remove(P('cursors/'+PID)).catch(function(){});
 		await DB.remove(P('marks/'+PID)).catch(function(){});
